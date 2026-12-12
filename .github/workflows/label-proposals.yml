@@ -1,8 +1,11 @@
 # Turns what a proposer wrote into labels the Record dashboard reads, and records
-# two facts the Constitution cares about:
+# when an ungated proposal was submitted for deliberation:
 #
-#   opened:<timestamp>   when the proposal was submitted for deliberation
-#   endorsed:<n>         how many members have endorsed it
+#   opened:<timestamp>   when an UNGATED proposal (Tier A/B/C) left draft
+#
+# An endorsement-gated tier (Layer 3/4) has its opened: and endorsed:<n> labels
+# written by record-endorsement.yml instead — its clock starts at the Nth
+# endorsement, not when it leaves draft — so this workflow never stamps one.
 #
 # The opened: label is not a convenience: it is visible on the proposal itself,
 # with GitHub's own record of who added it and when, which is what showing that
@@ -16,11 +19,32 @@
 
 name: Label proposals
 
+# **Why `pull_request` and not `pull_request_target`.** This ran on
+# `pull_request_target` until 10 December 2026, when every run began failing
+# before it started: *"GitHub restricts `pull_request_target` on public
+# repositories by default. To allow the event trigger, configure an Actions
+# policy."* The file had not changed since 1 November; the platform default
+# had. Between the 10th and the fix, no proposal received any label at all —
+# including `opened:`, which is the evidence a deliberation period began.
+#
+# The restriction is right, and re-enabling the trigger by policy would be the
+# wrong fix: `pull_request_target` hands a write token to a run whose purpose
+# is to read an unreviewed proposal. The reason it was used here — that a fork
+# gets a read-only token under `pull_request` — does not apply: every proposal
+# in this Record comes from a branch in this repository, and none of the 60
+# pull requests opened to date came from a fork. If that ever changes, a fork's
+# proposal will go unlabelled and the dashboard will say so, which is the
+# failure this workflow is already written to accept.
+#
+# One behaviour differs and is worth knowing. `pull_request` runs the workflow
+# as it stands in the proposal being tested, not as it stands on `main`. So a
+# change to this file is exercised by the pull request that makes it, and a
+# branch cut before a change to this file runs the older copy until it is
+# brought up to date.
+
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, ready_for_review, converted_to_draft]
-  pull_request_review:
-    types: [submitted, dismissed, edited]
 
 permissions:
   pull-requests: write
@@ -51,29 +75,47 @@ jobs:
             const current = await names();
             const managed = /^(layer-\d|tier-[abc]|days-\d+|opened:|endorsed:)/;
 
-            // ---- endorsements -------------------------------------------------
-            // "Two endorsing reviews start the 7-day deliberation clock" (§2).
-            // An endorsing review is read as an approving review. Only a member's
-            // most recent review counts, so a dismissal or a change of mind is
-            // reflected rather than accumulated.
-            if (context.eventName === 'pull_request_review') {
-              const rv = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: n });
-              const latest = new Map();
-              for (const r of rv) if (r.state !== 'COMMENTED') latest.set(r.user.login, r.state);
-              const count = [...latest.values()].filter(s => s === 'APPROVED').length;
-              for (const name of current.filter(x => x.startsWith('endorsed:'))) {
-                if (name !== `endorsed:${count}`) await drop(name);
-              }
-              if (!current.includes(`endorsed:${count}`)) await add(`endorsed:${count}`);
-              return;
+            // ---- layer, tier, period, from what the proposer wrote -------------
+            /* HTML comments are stripped FIRST. They are not stripped from a
+               pull request body by GitHub — only hidden when it renders one —
+               and this template puts its guidance inline, beside each field. A
+               proposer who wrote "**Layer:** <!-- write just the number --> 3",
+               exactly as the template invited, got "I could not read a Layer":
+               the parser reached "<" where it wanted a digit and gave up. Every
+               other reader in this repository already strips them;
+               record-vote.yml in two places, objection-check.yml in one,
+               check-record.py in two. This was the only one that did not. */
+            const body = (pr.body || '').replace(/<!--[\s\S]*?-->/g, '');
+            const H = '[^\\S\\n]*';
+            const field = (label, capture) =>
+              (body.match(new RegExp(`^${H}\\*\\*${label}:\\*\\*${H}\\**${H}(${capture})`, 'im')) || [])[1];
+            const layer = field('Layer', '\\d');
+            const tier  = field('Tier', '[ABC]\\b');
+            const days  = field('Deliberation period', '\\d+');
+
+            // How many endorsing reviews this proposal needs before its clock starts,
+            // read from data.json — the one source the dashboard and record-amendment
+            // also read, so the count cannot drift between a label, a page and a file.
+            const key = tier ? `tier-${tier.toLowerCase()}`
+              : layer === '3' ? 'layer-3' : layer === '4' ? 'layer-4' : null;
+            let needs = 0;
+            if (key) {
+              try {
+                const dref = (context.payload.repository && context.payload.repository.default_branch) || 'main';
+                const d = await github.rest.repos.getContent({ owner, repo, path: 'docs/data.json', ref: dref });
+                const cfg = JSON.parse(Buffer.from(d.data.content, 'base64').toString('utf8'));
+                needs = ((cfg.procedures || {})[key] || {}).needsApprovals || 0;
+              } catch (e) { core.warning(`could not read data.json for needsApprovals: ${e.message}`); }
             }
 
             // ---- opening ------------------------------------------------------
-            // A proposal is open for deliberation when it is not a draft.
-            // Converting back to draft withdraws it, so the clock stops.
+            // Converting back to draft withdraws the proposal, so the clock stops.
+            // An ungated tier's clock starts when it leaves draft; a gated tier's
+            // starts at its Nth endorsement, and record-endorsement.yml stamps
+            // opened: then — so this never stamps one for a gated tier.
             if (action === 'converted_to_draft' || pr.draft) {
               for (const name of current.filter(x => x.startsWith('opened:'))) await drop(name);
-            } else if (!current.some(x => x.startsWith('opened:'))) {
+            } else if (needs === 0 && !current.some(x => x.startsWith('opened:'))) {
               // Prefer GitHub's own record of the moment it left draft, so the
               // label can be checked against the timeline rather than trusted.
               let at = pr.created_at;
@@ -86,19 +128,7 @@ jobs:
               await add(`opened:${at.replace(/\.\d+Z$/, 'Z')}`);
             }
 
-            // ---- layer, tier, period, from what the proposer wrote -------------
-            const body = pr.body || '';
-            // Anchored to one line, and \s would span newlines: a field left blank
-            // followed by prose that happens to start with a digit would otherwise
-            // be read as the answer. "**Layer:**" above "2 Ordinary · 3 Policy" is
-            // the template's own wording, and it labelled that proposal layer-2.
-            const H = '[^\\S\\n]*';
-            const field = (label, capture) =>
-              (body.match(new RegExp(`^${H}\\*\\*${label}:\\*\\*${H}\\**${H}(${capture})`, 'im')) || [])[1];
-            const layer = field('Layer', '\\d');
-            const tier  = field('Tier', '[ABC]\\b');
-            const days  = field('Deliberation period', '\\d+');
-
+            // ---- apply the layer / tier / period labels ----------------------
             const wanted = new Set();
             if (layer) wanted.add(`layer-${layer}`);
             if (tier)  wanted.add(`tier-${tier.toLowerCase()}`);
