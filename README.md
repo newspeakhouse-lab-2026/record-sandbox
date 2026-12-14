@@ -59,3 +59,5 @@ The authoritative history may not be rewritten to erase an adopted decision; err
 **Branch protection is configured**, and `.github/ruleset-main.json` records it: every change to `main` arrives as a pull request, the branch cannot be deleted or force-pushed, and only organisation administrators — currently the two Record Keepers — can merge, as Constitution §3 requires.
 
 Two gaps remain, and both are human rather than technical. §1 describes protection that "enforces approval requirements per path"; nothing does that, because GitHub cannot vary a required review count by file. And no approving review is required at all, deliberately — a Layer 2 proposal needs no endorsement, so demanding one would have forced a procedural click. **So nothing technically prevents a Layer 4 amendment merging without its two endorsing reviews**; the Record Keeper verifying the process is what prevents it. See CONTRIBUTING.md.
+
+<!-- sandbox probe -->
