@@ -105,3 +105,5 @@ the mover's.
 The line above is written in a form the Record dashboard can read, so this rule's expiry is visible rather than buried in prose. The offset is explicit because the United Kingdom is on British Summer Time from late March to late October, and a missing offset is how a deadline ends up an hour out.
 
 `Observed by:` This rule creates no enforceable duty, so there is nothing to observe breach of. The files it adopts are in the Record and their history is public; whether they are used is visible in the proposals members file, and whether they help is a question for a monthly review.
+
+<!-- sandbox probe -->
