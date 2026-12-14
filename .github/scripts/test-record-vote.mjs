@@ -635,33 +635,6 @@ check('and objection-check can still see it',
   (r.writes[0].text.replace(/<!--[\s\S]*?-->/g, '').split(/^## Objections[^\n]*$/m)[1] || '')
     .includes('Reason: mine'), true);
 
-/* ---- Emergency resolutions (§2) ------------------------------------------
- * An Emergency vote file is what docs/record.js voteFileFor or record-amendment
- * writes: Procedure: Emergency, a quorum-only Carries if: line, a twelve-hour
- * window. This workflow is unchanged by the emergency tooling, and these prove it
- * does not need to be: the proposal carries `emergency` and no tier-a/tier-b
- * label, so it takes the voting path and reads the window from the file. */
-const EMERGENCY_PR = { state: 'open', draft: false,
-  labels: [{ name: 'layer-2' }, { name: 'emergency' }, { name: 'opened:2026-06-01T00:00:00Z' }],
-  head: { ref: 'feature', repo: { full_name: 'o/r' } }, html_url: 'PRURL' };
-const emergencyFile = closes => voteFile(undefined, closes)
-  .replace('**Procedure:** Layer 3 Policy', '**Procedure:** Emergency')
-  .replace('**Carries if:** a majority of all members — **2 of 3**',
-    '**Carries if:** a majority of those who vote within 12 hours, quorum of half — quorum **2 of 3**; §2 defines "those who vote" for Tier C only, so the majority is counted under both readings once the window has closed');
-
-r = await run({ pull: EMERGENCY_PR, file: emergencyFile('2026-06-01T12:00:00+00:00') });
-check('a position inside an emergency\'s twelve hours is recorded',
-  [r.writes.length, has((r.writes[0] || {}).text || '', '| Ada Lovelace | preference | 2026-06-01 |')], [1, true]);
-check('and its header lines are untouched',
-  has((r.writes[0] || {}).text || '', '**Procedure:** Emergency'), true);
-
-r = await run({ pull: EMERGENCY_PR, file: emergencyFile('2026-06-01T09:59:00+00:00') });
-check('one submitted after the twelve hours is refused', r.writes.length, 0);
-check('and it is not a red run', r.failed, []);
-
-r = await run({ pull: EMERGENCY_PR, fileMissing: true });
-check('an emergency with no vote file yet is refused, not created here', r.writes.length, 0);
-
 const passed = results.filter(Boolean).length;
 console.log(`\n${passed}/${results.length} passed`);
 process.exit(results.every(Boolean) ? 0 : 1);

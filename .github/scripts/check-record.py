@@ -6,16 +6,14 @@ says the tooling creates no duty, and an amendment is valid whatever our JSON
 happens to contain. The job is to tell whoever is amending the Constitution,
 at the moment they amend it, that something else needs updating too.
 
-Seven checks:
+Six checks:
   1. Every sentence docs/data.json quotes still appears in constitution.md.
   2. Every instant agrees with the wall-clock time its own quote states.
   3. Every instrument that expires declares it in a form the page can read.
   4. Every vote's written result still matches its own rows.
   5. Every vote that restarted records what the earlier round decided.
   6. Every recorded outcome carries the amendment record §1 requires.
-  7. An Emergency resolution's instrument ends within §2's seven days.
 """
-from datetime import timedelta
 import json, os, re, sys, glob
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -116,52 +114,6 @@ def amendment_record_gaps(text, result_present=False):
     return [f for f in required
             if not re.search(r"^\*\*" + re.escape(f) + r":\*\*[^\S\n]*(\S.*)$", body, re.M)
             or re.search(r"^\*\*" + re.escape(f) + r":\*\*[^\S\n]*<", body, re.M)]
-
-
-def emergency_expiry_gaps(vote_text, instruments):
-    """Instruments in an Emergency resolution that claim force past §2's seven days.
-
-    §2: an Emergency resolution "expires after 7 days unless confirmed". Whether the
-    seven days run from the vote closing or from the merge, the Record has not
-    settled; a merge always comes after the close, so the close plus seven days is
-    the one limit that is late under neither reading. `vote_text` is the proposal's
-    amendment-record file; `instruments` maps each instrument it changes to its
-    text. Returns (path, message) pairs. Nothing for a vote that is not an Emergency
-    one, or whose Closes line cannot be read -- that is check 4's to say.
-    """
-    clean = re.sub(r"<!--.*?-->", "", vote_text, flags=re.S)
-    if not re.search(r"^\*\*Procedure:\*\*[^\S\n]*Emergency\b", clean, re.M | re.I):
-        return []
-    c = re.search(r"^\*\*Closes:\*\*[^\n]*?`([^`]+)`", clean, re.M)
-    try:
-        closes = datetime.fromisoformat(c.group(1)) if c else None
-    except ValueError:
-        closes = None
-    if closes is None or closes.utcoffset() is None:
-        return []
-    limit = closes + timedelta(days=7)
-    said = lambda d: d.astimezone(UK).strftime("%H:%M UK time, %A %-d %B %Y")
-    out = []
-    for path, text in sorted(instruments.items()):
-        t = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-        line = re.search(r"^\*\*Ends:\*\*[^\S\n]*(.+)$", t, re.M)
-        bt = re.search(r"`([^`]+)`", line.group(1)) if line else None
-        if not bt:
-            out.append((path, "this is an Emergency resolution's instrument and has no readable Ends: line. "
-                              f"\u00a72: it \"expires after 7 days unless confirmed\". Its vote closes {said(closes)}, "
-                              f"so it ends no later than {said(limit)}."))
-            continue
-        try:
-            ends = datetime.fromisoformat(bt.group(1))
-        except ValueError:
-            continue  # check 3 already says it cannot be read
-        if ends.utcoffset() is not None and ends > limit:
-            out.append((path, f"the Ends: line runs to {said(ends)}, later than \u00a72 allows an Emergency "
-                              f"resolution. Its vote closes {said(closes)}, and seven days from then is "
-                              f"{said(limit)}. Whether the seven days run from the close or from the merge is "
-                              "not settled by the Record, but a merge is never earlier than the close, so "
-                              "that instant is the one that is late under neither reading."))
-    return out
 
 
 # A pull request touches a handful of files; warning about the rest of the Record
@@ -357,21 +309,6 @@ def main():
                        f'"{"Carried" if got["carried"] else "Did not carry"}" — '
                        f"{got['counts']['preference']} preference of {got.get('denominator')}, "
                        f"needed {got.get('required')}. One of the two is wrong.")
-
-    # 7 -- an Emergency resolution expires after seven days (\u00a72), and its
-    # instrument is what says so. Only within a pull request, which is the one
-    # place a vote file and the instruments it decides are known to belong
-    # together: a whole-Record scan has no link between pr-N.md and a rule.
-    if CHANGED:
-        inst = {p: read(p) for p in CHANGED
-                if re.match(r"^(rules/[^/]+|policies/[^/]+/[^/]+)\.md$", p)
-                and not p.endswith("rationale.md") and read(p) is not None}
-        for vp in sorted(p for p in CHANGED if re.match(r"^amendment-record/pr-\d+\.md$", p)):
-            vt = read(vp)
-            if vt is None:
-                continue
-            for path, msg in emergency_expiry_gaps(vt, inst):
-                warn(path, msg)
 
     print(f"\n{len(warnings)} warning(s).")
     summary = __import__("os").environ.get("GITHUB_STEP_SUMMARY")

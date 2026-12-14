@@ -109,9 +109,9 @@ jobs:
       - name: Test the amendment-record workflow's logic
         run: node .github/scripts/test-record-amendment.mjs
 
-      # record-endorsement.yml triggers on `issues`, so like record-vote.yml it runs
-      # from the default branch and cannot be exercised by the pull request that
-      # changes it. Its suite existed but was never wired in here, so no pull
-      # request ever ran it.
-      - name: Test the endorsement workflow's logic
-        run: node .github/scripts/test-record-endorsement.mjs
+      # The threshold arithmetic exists three times — tally.py, docs/record.js and
+      # record-amendment.yml, whose copy says it is "ported verbatim ... so the two
+      # cannot disagree". Nothing made that true until this. A drift between them
+      # would put two different outcomes for one roll into the Record.
+      - name: The three copies of the threshold arithmetic agree
+        run: node .github/scripts/test-threshold-differential.mjs

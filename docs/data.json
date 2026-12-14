@@ -1,50 +1,37 @@
 {
   "_comment": "Constitutional facts the page cannot derive. Each carries the sentence it came from, so a CI check warns when an amendment changes the wording. Thresholds are stored as fractions, never as counts: a count goes stale the moment membership changes, while a fraction does not. A count is computed from the roll at the moment a vote opens and frozen into that vote's own file.",
+  "_keys_comment": "Keyed by what the Constitution calls each procedure. 'layer-4' and 'layer-3' are gone: the layer scheme was repealed on 10 December 2026 and a proposal's route is now derived from the files it changes. tally.py still READS the old names, and always will \u2014 amendment-record/pr-21, pr-23 and pr-61 record votes genuinely held under Layer 3, and \u00a71 forbids rewriting the history to erase an adopted decision.",
   "repo": "newspeakhouse-lab-2026/constitutional-record",
   "rounding": {
-    "_comment": "Two rules, and they differ on an even roll. A named fraction rounds up: two-thirds of 14 is 10. A majority is more than half: majority of 14 is 8, not 7, so a 7-7 split fails. Using ceil for a majority is the bug that passes a tie.",
-    "source": "§1",
+    "_comment": "Two rules, and they differ on an even roll. A named fraction rounds up: half of 14 is 7. A majority is more than half: majority of 14 is 8, not 7, so a 7-7 split fails. Using ceil for a majority is the bug that passes a tie. Every adoption threshold in the re-ratified Constitution is a majority of those voting; the fraction rule now reaches only the quorums.",
+    "source": "\u00a71",
     "quote": "For any threshold stated as a fraction of all members, fractions round up to the next whole member."
   },
   "procedures": {
     "tier-a": {
       "name": "Tier A",
       "days": 2,
-      "source": "§2",
-      "quote": "Tier A — 48 hours."
+      "source": "\u00a72",
+      "quote": "Tier A \u2014 48 hours."
     },
     "tier-b": {
       "name": "Tier B",
       "daysFromLabel": true,
-      "source": "§2",
+      "source": "\u00a72",
       "quote": "Deliberation runs for a stated period of less than seven days."
     },
     "tier-c": {
-      "name": "Tier C",
-      "days": 7,
-      "minimum": true,
-      "source": "§2",
-      "quote": "Deliberation runs for at least seven days."
+      "name": "Tier C \u2014 vote",
+      "days": 2,
+      "source": "\u00a72",
+      "quote": "The proposal goes to a 48-hour vote held on the same terms as a constitutional amendment"
     },
-    "layer-3": {
-      "name": "Policy",
+    "constitutional": {
+      "name": "Constitutional amendment",
       "days": 7,
-      "source": "§2",
-      "quote": "Seven-day deliberation.",
-      "needsApprovals": 1
-    },
-    "layer-4": {
-      "name": "Amendment",
-      "days": 7,
-      "needsApprovals": 2,
-      "source": "§2",
-      "quote": "Two endorsing reviews start the 7-day deliberation clock."
-    },
-    "emergency": {
-      "name": "Emergency",
-      "days": 0.5,
-      "source": "§2",
-      "quote": "Requires a majority of those who vote within 12 hours, quorum of half."
+      "needsApprovals": 1,
+      "source": "\u00a72",
+      "quote": "Once a second member has endorsed the proposal, a vote opens and runs for 7 days."
     }
   },
   "thresholds": {
@@ -60,26 +47,38 @@
         "over": "all",
         "counts": "responders"
       },
-      "source": "§2",
+      "source": "\u00a72",
       "quote": "Adoption requires a simple majority of those who vote, with a quorum of half of all members."
     },
-    "layer-3": {
-      "name": "Layer 3 Policy",
-      "words": "affirmative support from a majority of all members",
+    "constitutional": {
+      "name": "Constitutional amendment",
+      "words": "a simple majority of those who vote, with a quorum of half of all members",
       "rule": "majority",
-      "over": "all",
-      "source": "§2",
-      "quote": "Adoption requires affirmative support from a majority of all members."
+      "over": "voting",
+      "quorum": {
+        "rule": "fraction",
+        "num": 1,
+        "den": 2,
+        "over": "all",
+        "counts": "responders"
+      },
+      "source": "\u00a72",
+      "quote": "Adoption requires a simple majority of those who vote, with a quorum of half of all members."
     },
-    "layer-4": {
-      "name": "Layer 4 Constitutional",
-      "words": "affirmative support from two-thirds of all members",
-      "rule": "fraction",
-      "num": 2,
-      "den": 3,
-      "over": "all",
-      "source": "§2",
-      "quote": "Adoption requires affirmative support from two-thirds of all members."
+    "re-ratification": {
+      "name": "Re-ratification (\u00a75)",
+      "words": "a simple majority of those who vote, with a quorum of half of all members",
+      "rule": "majority",
+      "over": "voting",
+      "quorum": {
+        "rule": "fraction",
+        "num": 1,
+        "den": 2,
+        "over": "all",
+        "counts": "responders"
+      },
+      "source": "\u00a75",
+      "quote": "Re-ratification and any amendments made during the review follow the constitutional amendment process in Section 2."
     },
     "emergency": {
       "name": "Emergency",
@@ -94,72 +93,39 @@
         "counts": "responders"
       },
       "verdict": "none",
-      "source": "§2",
+      "source": "\u00a72",
       "quote": "Requires a majority of those who vote within 12 hours, quorum of half."
     },
     "recall": {
-      "name": "Recall (§3.9)",
-      "words": "a simple majority — the Constitution does not say of whom",
-      "rule": "unspecified",
-      "over": "unspecified",
-      "verdict": "none",
-      "source": "§3.9",
-      "quote": "Any member may call a no-confidence vote in the Agent or the Deputy, and a simple majority removes them."
-    },
-    "remedy": {
-      "name": "§4 remedy",
-      "words": "a two-thirds majority of the other members who vote, quorum half of all other members",
-      "rule": "fraction",
-      "num": 2,
-      "den": 3,
-      "over": "others-voting",
-      "excludes": "respondent",
+      "name": "No confidence (\u00a74)",
+      "words": "a simple majority of those who vote, with a quorum of half of all members",
+      "rule": "majority",
+      "over": "voting",
       "quorum": {
         "rule": "fraction",
         "num": 1,
         "den": 2,
-        "over": "all-others",
+        "over": "all",
         "counts": "responders"
       },
-      "source": "§4",
-      "quote": "A two-thirds majority of the other members who vote is required to adopt a remedy, provided at least half of all other members vote."
-    },
-    "removal": {
-      "name": "§4 removal",
-      "words": "affirmative support from two-thirds of all members other than the respondent",
-      "rule": "fraction",
-      "num": 2,
-      "den": 3,
-      "over": "all-others",
-      "excludes": "respondent",
-      "source": "§4",
-      "quote": "It requires affirmative support from two-thirds of all members other than the respondent"
-    },
-    "re-ratification": {
-      "name": "Re-ratification",
-      "words": "affirmative support from two-thirds of all members",
-      "rule": "fraction",
-      "num": 2,
-      "den": 3,
-      "over": "all",
-      "source": "§5",
-      "quote": "Re-ratification requires affirmative support from two-thirds of all members."
+      "source": "\u00a74",
+      "quote": "The officer is removed by a simple majority of those who vote, with a quorum of half of all members, counted as for Tier C decisions in Section 2."
     }
   },
   "fixed": [
     {
-      "label": "Constitution expires",
-      "at": "2026-11-30T23:59:00Z",
-      "source": "§5",
-      "quote": "This Constitution expires at 23:59 (UK time) on Monday, 30 November 2026",
-      "note": "Unless re-ratified or replaced by two-thirds of all members. If it lapses, functions revert to the College."
-    },
-    {
-      "label": "Re-ratification must have entered deliberation",
-      "at": "2026-11-23T23:59:00Z",
-      "source": "§5",
-      "quote": "no later than Monday, 23 November 2026",
-      "note": "A re-ratification or replacement proposal must have obtained its endorsements and entered seven-day deliberation."
+      "label": "Constitution review period closes",
+      "at": "2027-03-31T23:59:00+01:00",
+      "source": "\u00a75",
+      "quote": "23:59 (UK time) on 31 March 2027",
+      "note": "Members read the Constitution in full, propose amendments, and vote on re-ratifying it through the constitutional amendment process. If the Laboratory does not re-ratify, the Constitution remains in force. The review opens on Thursday 25 March 2027.",
+      "_quoteNote": "The quote is cut to the closing instant alone. The full sentence is \"A formal review period runs from 25 March 2027 to 23:59 (UK time) on 31 March 2027\", and check-record.py reads the first date in a quote, so the opening date would fail the comparison. \u00a75 states no opening time, so only the closing instant is fixed. 31 March 2027 falls inside British Summer Time, which begins on 28 March, so the offset is +01:00 and not Z. This key is not rendered: docs/index.html reads label, at, source and note only."
     }
+  ],
+  "_protected_comment": "The files \u00a72 protects. It names 'the Treasury Policy' and 'the Safety Policy' and no file in the Record carries either title, so the mapping has to live somewhere and this is the one place that reads it: label-proposals.yml, record-amendment.yml and record-endorsement.yml each derive a proposal's route from whether it touches one of these. Each also carries the same three paths as a fallback, because failing to read this file must not silently demote a constitutional amendment to an ordinary proposal.",
+  "protected": [
+    "constitution.md",
+    "policies/finance/policy.md",
+    "policies/safeguarding-and-wellbeing/policy.md"
   ]
 }

@@ -261,8 +261,14 @@ check('a stated quorum figure is a quorum',
 check('so is the "quorum of" spelling', q('with a quorum of **7 of 14**'), true);
 check('a NEGATED quorum is not a quorum',
   q('a majority of all members, with no quorum requirement — **8 of 14**'), false);
-check('and Layer 4 is not a quorum',
+check('and a purely affirmative threshold is not a quorum',
   q('affirmative support from two-thirds of all members — **10 of 14**'), false);
+/* The regression this loosening exists for: the vote template's own example puts
+   the Constitution's words between "quorum" and the figure, so a hand-written
+   file following it had its quorum read as the affirmative bar — the page told
+   members 7 preferences were needed where §2 may want 4. */
+check('the words the Constitution uses may sit between "quorum" and the figure',
+  q('a simple majority of those who vote, with a quorum of half of all members — **7 of 14**'), true);
 
 /* ---- voteFileFor: opening a vote must not destroy the §1 record -----------
  *
@@ -277,8 +283,8 @@ const SANDBOX = {
   document: {}, window: {}, localStorage: { getItem: () => null, setItem: () => {} },
   atob: x => Buffer.from(x, 'base64').toString('binary'), TextDecoder,
 };
-const { voteFileFor, windowOf, carriesLine, rem } = new Function(...Object.keys(SANDBOX),
-  readFileSync(join(HERE, '..', '..', 'docs', 'record.js'), 'utf8') + '\nreturn {voteFileFor, windowOf, carriesLine, rem};'
+const { voteFileFor } = new Function(...Object.keys(SANDBOX),
+  readFileSync(join(HERE, '..', '..', 'docs', 'record.js'), 'utf8') + '\nreturn {voteFileFor};'
 )(...Object.values(SANDBOX));
 
 const THR = { 'tier-c': { name: 'Tier C', words: 'a simple majority of those voting',
@@ -337,63 +343,6 @@ check('splicing an already-spliced file does not duplicate the roll',
 check('nor the sections',
   [(twice.match(/^## Result$/gm) || []).length, (twice.match(/^## Objections$/gm) || []).length],
   [1, 1]);
-
-/* ---- Emergency resolutions (§2) ------------------------------------------
- * The first real one, #45, carried the labels layer-2 and opened:…, and no
- * tier: the page had no procedure for it, so no countdown and no vote button.
- * These run on the REAL data.json, so a procedure or threshold edited there is
- * what is tested. */
-const CFG = JSON.parse(readFileSync(join(HERE, '..', '..', 'docs', 'data.json'), 'utf8'));
-const lab = (...xs) => xs.map(name => ({ name }));
-const OPENED = new Date(Date.now() - 3 * 36e5).toISOString().replace(/\.\d+Z$/, 'Z');
-const P45 = { number: 45, draft: false, title: '[EMERGENCY] Rule (Layer 2): Ration Club third-party events',
-  head: { ref: 'ration-club-events' }, labels: lab('layer-2', 'emergency', `opened:${OPENED}`) };
-
-let w = windowOf(P45, CFG.procedures);
-check('an emergency row has a window, twelve hours from opening',
-  { state: w.state, emergency: w.emergency, hours: (w.closes - w.opened) / 36e5, minimum: w.minimum },
-  { state: 'open', emergency: true, hours: 12, minimum: false });
-check('and the label is not shown again as a stray tag', w.other, []);
-w = windowOf({ ...P45, labels: lab('layer-2', `opened:${OPENED}`) }, CFG.procedures);
-check('without the label it is what #45 was: no tier recorded, no clock',
-  { state: w.state, closes: w.closes }, { state: 'no-tier', closes: null });
-w = windowOf({ ...P45, labels: lab('emergency', `opened:${OPENED}`) }, CFG.procedures);
-check('an emergency with no layer still gets its window', w.state === 'open' && !!w.closes, true);
-w = windowOf({ ...P45, labels: lab('layer-3', 'emergency', `opened:${OPENED}`) }, CFG.procedures);
-check('an emergency at Layer 3 waits for no endorsement',
-  { state: w.state, endorse: w.endorse || null }, { state: 'open', endorse: null });
-w = windowOf({ ...P45, draft: true }, CFG.procedures);
-check('a draft emergency is still a draft', w.state, 'draft');
-w = windowOf({ ...P45, labels: lab('layer-2', 'emergency') }, CFG.procedures);
-check('with no opened: label it says so, rather than inventing a start', w.state, 'unopened');
-
-const N14 = Array.from({ length: 14 }, (_, i) => `Member ${String.fromCharCode(65 + i)}`);
-const W45 = windowOf(P45, CFG.procedures);
-const e = voteFileFor(P45, W45, CFG.thresholds, N14, 'a967d78abc', null);
-check('an emergency vote can be opened', typeof e, 'string');
-check('its Procedure line is the one tally.py reads', /^\*\*Procedure:\*\* Emergency$/m.test(e), true);
-/* The bug this branch exists for: the generic branch printed a majority of ALL
-   members, "8 of 14", as the bar. §2 says a majority of those who vote. */
-check('Carries if states the quorum, 7 of 14, and not a pass mark of 8',
-  [/quorum \*\*7 of 14\*\*/.test(e), /\*\*8 of 14\*\*/.test(e)], [true, false]);
-check('and says both readings will be counted',
-  /under both readings once the window has closed/.test(e), true);
-check('voteOf reads that 7 as a quorum, not as votes needed',
-  (() => { const v = voteOf(e); return { quorumOnly: v.quorumOnly, roll: v.roll, procedure: v.procedure }; })(),
-  { quorumOnly: true, roll: 14, procedure: 'Emergency' });
-check('its Closes line is twelve hours after its Opened line',
-  (() => { const t = l => new Date(e.match(new RegExp(`^\\*\\*${l}:\\*\\*[^\\n]*?\`([^\`]+)\``, 'm'))[1]);
-           return (t('Closes') - t('Opened')) / 36e5; })(), 12);
-check('the shared Carries line is the Tier C one for Tier C, unchanged',
-  carriesLine(CFG.thresholds['tier-c'], 14),
-  'a simple majority of those who vote, with a quorum of half of all members — quorum **7 of 14**; the majority is counted over preference and objection only, once the window has closed');
-check('and the fraction one for Layer 4, unchanged',
-  carriesLine(CFG.thresholds['layer-4'], 14), 'affirmative support from two-thirds of all members — **10 of 14**');
-
-check('the countdown shows minutes in the last hour',
-  rem(new Date(Date.now() + 42 * 6e4 + 3e4)).txt, '42m');
-check('and hours above it', rem(new Date(Date.now() + 11.5 * 36e5)).txt, '11h');
-
 
 const passed = results.filter(Boolean).length;
 console.log(`\n${passed}/${results.length} passed`);

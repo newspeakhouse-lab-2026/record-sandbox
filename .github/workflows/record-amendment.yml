@@ -135,28 +135,46 @@ jobs:
             const FIELDS = ['How it was made', 'Assumptions', 'Status',
                             'Notes from the discussion', 'Abstentions or objections'];
 
-            // Layer and tier decide the procedure, whether this tier votes, and
-            // therefore whether a roll must be built. Computed up here because the
-            // skip gates below depend on it.
-            const layer = field('Layer', '\\d');
+            /* The route decides the procedure, whether it votes, and therefore
+               whether a roll must be built. Computed up here because the skip
+               gates below depend on it.
+
+               READ FROM THE DIFF, NOT FROM A LABEL. §2 keys the process to the
+               file changed, so the diff is the authority. label-proposals.yml
+               derives the same thing and writes a `constitutional` label — but
+               this is a constitutional gate, and a label is writable by hand.
+               The same reasoning already applies a few lines down to
+               endorsements, which are counted from the issue trail and never
+               from the endorsed: label. Deriving here is duplication on purpose:
+               a second reader of a forgeable value would be worse than a second
+               copy of four lines.
+
+               Works on both triggers: on `issues` the pull request was fetched
+               by number above, and listFiles takes the number either way. */
             const tier = field('Tier', '[ABC]\\b');
-            /* §2: "Any member may propose with `[EMERGENCY]`." The tag in the title
-               is the marker the Constitution names — label-proposals.yml reads it
-               the same way — and while it is there it decides the procedure,
-               whatever Tier or Layer the body states. An Emergency resolution
-               votes, needs no endorsement, and runs twelve hours from opening, so
-               its roll is built the moment it opens: #45, the first, had none, and
-               the vote form refused every position until one was written by hand. */
-            const emergency = /\[EMERGENCY\]/i.test(pr.title || '');
-            const procedure = emergency ? 'Emergency'
-              : tier ? `Tier ${tier.toUpperCase()}`
-              : layer === '3' ? 'Layer 3 Policy'
-              : layer === '4' ? 'Layer 4 Constitutional'
+            let protectedPaths = ['constitution.md', 'policies/finance/policy.md',
+                                  'policies/safeguarding-and-wellbeing/policy.md'];
+            let changed = [];
+            try {
+              const dp = await github.rest.repos.getContent({ owner, repo, path: 'docs/data.json', ref: DEFAULT_BRANCH });
+              const dcfg = JSON.parse(Buffer.from(dp.data.content, 'base64').toString('utf8'));
+              if (Array.isArray(dcfg.protected) && dcfg.protected.length) protectedPaths = dcfg.protected;
+            } catch (e) { core.warning(`could not read the protected list; using the built-in one: ${e.message}`); }
+            try {
+              const fl = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: n, per_page: 100 });
+              changed = fl.map(f => f.filename || f.path).filter(Boolean);
+            } catch (e) {
+              return skip(`could not read the changed files on #${n}: ${e.message}. A later event will try again.`);
+            }
+            const route = changed.some(f => protectedPaths.includes(f)) ? 'constitutional'
+              : changed.some(f => /^(rules|policies)\//.test(f)) ? 'ordinary'
+              : 'no-instrument';
+
+            const procedure = route === 'constitutional' ? 'Constitutional amendment'
+              : (route === 'ordinary' && tier) ? `Tier ${tier.toUpperCase()}`
               : null;
-            const votingKey = emergency ? 'emergency'
-              : layer === '4' ? 'layer-4'
-              : layer === '3' ? 'layer-3'
-              : (tier && tier.toUpperCase() === 'C') ? 'tier-c' : null;
+            const votingKey = route === 'constitutional' ? 'constitutional'
+              : (route === 'ordinary' && tier && tier.toUpperCase() === 'C') ? 'tier-c' : null;
             const ready = !pr.draft;
             const votingReady = !!votingKey && ready;
 
@@ -179,8 +197,9 @@ jobs:
             // a proposal this workflow records; the proposal itself is unaffected,
             // since the tooling records and never gates.
             if (!procedure) {
-              return skip('no **Layer:** or **Tier:** this workflow can turn into a procedure, so ' +
-                'there is nothing here to record.');
+              return skip(`#${n} changes no instrument${route === 'ordinary' ? ' tier this workflow can read' : ''}, ` +
+                `so there is no procedure here to record. The proposal itself is unaffected: this ` +
+                `tooling records and never gates.`);
             }
 
             /* Read each field out of the section rather than copying the section
@@ -272,17 +291,17 @@ jobs:
               const proc = (cfg.procedures || {})[votingKey] || {};
               const days = proc.days;
               const needs = proc.needsApprovals || 0;
-              /* Fail CLOSED, not open: Layer 3 and Layer 4 are endorsement-gated by
-                 the Constitution, so if data.json carries no requirement for them the
-                 bug is a missing requirement — never a licence to open the vote with
-                 no endorsements. (An ungated tier legitimately has needs === 0.) */
-              if ((votingKey === 'layer-3' || votingKey === 'layer-4') && needs < 1) {
-                return skip(`#${n} is ${votingKey}, which the Constitution gates on endorsements, but ` +
+              /* Fail CLOSED, not open: §2 gates a constitutional amendment on an
+                 endorsement, so if data.json carries no requirement the bug is a
+                 missing requirement — never a licence to open the vote ungated.
+                 (An ordinary tier legitimately has needs === 0.) */
+              if (votingKey === 'constitutional' && needs < 1) {
+                return skip(`#${n} is a constitutional amendment, which §2 gates on an endorsement, but ` +
                   `data.json sets none for it. Refusing to open the vote ungated — fix needsApprovals in data.json.`);
               }
 
-              /* When the clock starts. For a tier that needs endorsements — Layer 4's
-                 two reviews, Section 2 — the deliberation clock starts AT the Nth
+              /* When the clock starts. For a route that needs an endorsement —
+                 §2: "once a second member has endorsed" — the clock starts AT the Nth
                  endorsement, not when the proposal became ready; so the roll is not
                  built, and its window not dated, until that many standing approvals
                  exist. Reviews are read here directly, not from a label another
@@ -384,18 +403,9 @@ jobs:
                   `A later edit will try again.`);
               }
               const closes = new Date(opened.getTime() + days * 86400000);
-              /* Word for word docs/record.js carriesLine(), which
-                 test-record-amendment.mjs holds this to. An Emergency resolution's
-                 majority is "of those who vote", which §2 defines for Tier C only
-                 (data.json: over "ambiguous"), so no pass mark is written — a
-                 number here would be read as the bar, and the generic branch used
-                 to print a majority of ALL members. Only the quorum is stated. */
-              const d = names.length;
               const carries = spec.over === 'voting'
-                ? `${spec.words} — quorum **${requiredFor(spec.quorum, d)} of ${d}**; the majority is counted over preference and objection only, once the window has closed`
-                : spec.over === 'ambiguous'
-                ? `${spec.words} — quorum **${requiredFor(spec.quorum, d)} of ${d}**; §2 defines "those who vote" for Tier C only, so the majority is counted under both readings once the window has closed`
-                : `${spec.words} — **${requiredFor(spec, d)} of ${d}**`;
+                ? `${spec.words} — quorum **${requiredFor(spec.quorum, names.length)} of ${names.length}**; the majority is counted over preference and objection only, once the window has closed`
+                : `${spec.words} — **${requiredFor(spec, names.length)} of ${names.length}**`;
               voteScaffold = [
                 `# Amendment record — PR #${n}: ${safeTitle}`, '',
                 `**Procedure:** ${spec.name}`,
@@ -407,10 +417,10 @@ jobs:
                 '| Member | Position | Date |', '|---|---|---|',
                 ...names.map(nm => `| ${nm} | — | |`), '',
                 '**Positions:** `preference` · `toleration` · `abstention` · `objection` · `—` not answered.', '',
-                '> **Only `preference` counts as affirmative support.** Where a procedure needs',
-                '> affirmative support from a fraction of all members — Layer 3, Layer 4 and',
-                '> re-ratification all do — toleration, abstention and never answering are the',
-                '> same number. None of them is a yes.', '',
+                '> **Only `preference` counts toward the majority.** Toleration and abstention',
+                '> reach the quorum and nothing else; never answering does neither. So a',
+                '> toleration helps this vote become countable while leaving the outcome to',
+                '> those who preferred or objected. None of them is a yes.', '',
                 '## Amendment record', '', block, '',
                 '## Result', '',
                 '*Written when the window closes, with the arithmetic shown. `python3 .github/scripts/tally.py` recomputes it and prints the working.*', '',

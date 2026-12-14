@@ -246,38 +246,6 @@ case("every §1 label the PR template still carries is one the checker knows", _
      "the checker, or a value a proposer types lands under a label the checker ignores.")
 
 
-# ---- 7: an Emergency resolution's instrument ends within §2's seven days ----
-# The first real one, #45, merged with an Ends: line of 23:59 on 10 November.
-# Its vote closed 22:23:38Z on 3 November and it merged at 22:50:43Z, so seven
-# days ends at 22:23 or 22:50 depending on the reading -- and 23:59 is past both.
-_v45 = ("# Amendment record — PR #45\n\n**Procedure:** Emergency\n"
-        "**Closes:** 2026-11-03 06:30 UK (`2026-11-03T22:23:38Z`) — 12 hours after opening\n")
-_ends = lambda iso: f"# Rule\n\n**Ends:** some words (`{iso}`) — Emergency resolution (§2)\n"
-_g = cr.emergency_expiry_gaps(_v45, {"rules/rule-ration-club-events.md": _ends("2026-11-10T23:59:00+00:00")})
-case("#45 replayed: its Ends: line is past seven days from the close",
-     [(p, "22:23 UK time, Tuesday 10 November 2026" in m) for p, m in _g],
-     [("rules/rule-ration-club-events.md", True)],
-     "§2: an Emergency resolution expires after 7 days. The real rule claimed 96 minutes more.")
-case("an Ends: exactly seven days from the close is fine",
-     cr.emergency_expiry_gaps(_v45, {"r.md": _ends("2026-11-10T22:23:38+00:00")}), [],
-     "The limit itself is not late.")
-case("one second past it is not",
-     len(cr.emergency_expiry_gaps(_v45, {"r.md": _ends("2026-11-10T22:23:39+00:00")})), 1,
-     "A boundary that is off by one passes the real case and fails the edge.")
-case("the instant is compared, not the wording: +01:00 an hour earlier is fine",
-     cr.emergency_expiry_gaps(_v45, {"r.md": _ends("2026-11-10T23:23:00+01:00")}), [],
-     "Comparing strings would read 23:23 as later than 22:23.")
-case("an Emergency instrument with no Ends: line is named",
-     [("Ends" in m) for _, m in cr.emergency_expiry_gaps(_v45, {"r.md": "# Rule\n\nNo expiry here.\n"})], [True],
-     "Without the line its second clock is invisible on the dashboard.")
-case("a Tier C vote is not checked",
-     cr.emergency_expiry_gaps(_v45.replace("Emergency", "Tier C"), {"r.md": _ends("2027-01-01T00:00:00+00:00")}), [],
-     "Only §2's Emergency procedure expires after seven days.")
-case("guidance in a comment is not an Ends: line",
-     len(cr.emergency_expiry_gaps(_v45, {"r.md": "<!-- **Ends:** x (`2026-11-10T22:00:00+00:00`) -->\n"})), 1,
-     "A template's worked example is not a real expiry.")
-
-
 failed = [n for n, bad, _ in results if bad]
 print(f"\n{len(results) - len(failed)}/{len(results)} passed")
 sys.exit(1 if failed else 0)
