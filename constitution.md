@@ -305,3 +305,5 @@ Polls will close at 15:00 on the Wednesday 23nd of September with interim role h
 If an election under our usual processes occurs prior to the end of this timeline the powers will transfer from the interim role holders to the regular role holders. In the event that this has not occurred a two thirds majority of all Laboratory members may extend this interim period superseding any other usual constitutional rules.
 
 This interim period is extended to 23:59 (UK time) on Monday, 2 November 2026, or until holders are elected under Section 3.2, whichever is earlier. The interim role holders continue with all the usual powers of those roles until then.
+
+<!-- probe: does the re-encoded data.json still gate a constitutional amendment? -->
